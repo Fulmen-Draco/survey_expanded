@@ -2,11 +2,17 @@
 
 A strictly causal, multi-domain benchmark evaluating how missing-data handling (statistical, supervised deep learning, zero-shot Time-Series Foundation Models, and native `NaN` masking) impacts downstream point and probabilistic forecasting across **10 real-world datasets** (Energy, Environment, and Mobility; **940 causal contexts**; **87,600 evaluations**).
 
-## Documentation
-- **[Technical Report (`docs/technical_report.md`)](docs/technical_report.md)** — Full research questions (RQ1–RQ5), model descriptions, experimental flow diagram, metric definitions, empirical results, honest RQ answers, and hardware efficiency analysis.
+## Documentation & Gallery
+- **[Technical Report (`docs/technical_report.md`)](docs/technical_report.md)** — Full research questions (RQ1–RQ5), model descriptions, experimental flow diagram, metric definitions, empirical results with embedded figures, honest RQ answers, and efficiency analysis.
+- **[Complete 17-Figure Gallery (`figures/README.md`)](figures/README.md)** — All 17 publication-grade figures (PNG + vector SVG) with captions and data sources.
 - **[Experiment Design & Caveats (`docs/experiment_design.md`)](docs/experiment_design.md)** — Complete v3.1 protocol specification, causal split rules, missingness scenario definitions, and threats to validity.
 
-## Headline Results (Confirmatory Hourly Endpoint: $N=5$ Tier-1 Datasets, `Chronos-2 uni 2048`)
+---
+
+## Headline Visual Results
+
+### 1. Primary Confirmatory Ranking (RQ2 & RQ3)
+![Primary Confirmatory Forest Plot](figures/fig01_primary_forest.png)
 
 | Method | Family | Hourly `sWQL` Ratio [95% CI] | % vs. Linear | `MASE` Ratio | `ΔPICP-80` | `PeMS-BAY` (5m) `sWQL` | Latency (`ms/ctx`) |
 |---|---|---:|---:|---:|---:|---:|---:|
@@ -21,8 +27,26 @@ A strictly causal, multi-domain benchmark evaluating how missing-data handling (
 | **`gpvae`** | Supervised DL (multi) | 1.1214 [1.070, 1.187] | -0.29% | 1.1225 | -1.22 pp | 1.0761 | 17.4 |
 | **`linear`** | Statistical (uni) | 1.1247 [1.074, 1.196] | 0.00% | 1.1255 | +0.70 pp | 1.0804 | 3.0 |
 
+### 2. Boundary Proximity Dominates Missingness Mechanisms (RQ1)
+![Missingness Mechanisms Split](figures/fig02_mechanisms_split.png)
+
+### 3. Cross-Dataset Generalization: Tier 1 Controlled vs. Tier 2 Natural Missingness
+![Tier-1 and Tier-2 Dataset Heatmap](figures/fig04_dataset_heatmap.png)
+
+### 4. Calibration Repair via Exact-CDF Multiple Imputation (RQ5b) & Efficiency Pareto Frontier
+![Calibration and RQ5b](figures/fig05_calibration_and_rq5b.png)
+![Imputation Latency Pareto Frontier](figures/fig07_latency_pareto.png)
+
+---
+
 ## Repository Structure
-- `ts_bench/` — Modular benchmark pipeline (`config.py`, `masks.py`, `metrics.py`, `data/fetch_all.py`, `imputers/`, `forecasters/`, `profile_efficiency.py`, `analyze_all.py`).
-- `docs/` — Technical report and experiment design specification.
+- `ts_bench/` — Modular benchmark pipeline (`config.py`, `masks.py`, `metrics.py`, `data/fetch_all.py`, `imputers/`, `forecasters/`, `profile_efficiency.py`, `analyze_all.py`, `make_figures.py`).
+- `docs/` — Full technical report (`technical_report.md`) and experiment design specification (`experiment_design.md`).
+- `figures/` — All **17 publication figures** (PNG + SVG) and visual gallery (`figures/README.md`).
 - `results/analysis/` — Aggregated CSV tables for RQ1–RQ5, Holm–Bonferroni tests, 3-seed checks, and efficiency metrics.
 - `results/raw_parquets/` — Complete Stage-1 (`82` files) and Stage-2 (`34` files) per-window evaluation tables for full reproducibility.
+
+### Regenerating All 17 Figures
+```bash
+python ts_bench/make_figures.py
+```

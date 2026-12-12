@@ -177,6 +177,9 @@ Every scaled metric uses the per-channel seasonal naive scale $s_c = \frac{1}{|\
 
 ### 5.1 Primary Confirmatory Endpoint ($N=5$ Hourly Tier-1, `Chronos-2 uni 2048`, `A2 + B1–B7` Pooled)
 
+![Primary Confirmatory Ranking](../figures/fig01_primary_forest.png)
+*Figure 1: Confirmatory ranking of all 9 imputers and Native NaN on the primary hourly Tier-1 endpoint (`Chronos-2 uni, ctx=2048`, `A2 + B1–B7` pooled) with 95% dataset-cluster bootstrap confidence intervals.*
+
 | Rank | Method | Family | Hourly `sWQL` Ratio [95% CI] | % vs. Linear | DS Wins | `MASE` Ratio | `ΔPICP-80` | `Width-80` Ratio | Stage-1 `Imp-sMAE` | `PeMS-BAY` (5m) `sWQL` |
 |---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | 1 | **`tsicl_v2`** | Zero-shot TSFM (uni) | **1.0235** [1.015, 1.033] | **-8.99%** | **5/5** | **1.0182** | -3.41 pp | 0.947× | **0.351** | 1.0499 |
@@ -199,6 +202,12 @@ Every scaled metric uses the per-channel seasonal naive scale $s_c = \frac{1}{|\
 
 ### 5.2 Dose–Response & Missingness Mechanism Breakdown (RQ1 — Hourly Tier-1, `Chronos-2 uni 2048`)
 
+![Missingness Mechanism Comparison](../figures/fig02_mechanisms_split.png)
+*Figure 2: Split-scale comparison of interior structured mechanisms (Panel A, 0.99–1.11×) vs. the 48h forecast-boundary outage `B4` (Panel B, 0.95–2.22×), where `Native NaN` outperforms every explicit imputer.*
+
+![MCAR Dose-Response Curves](../figures/fig03_mcar_dose_response.png)
+*Figure 3: MCAR dose–response curves from 8% to 48% context missingness (shaded bands show ±1 SD across 3 mask seeds at 16% and 48%).*
+
 | Scenario | `tsicl_v2` | `tabpfn_ts` | `native_nan` | `tspulse` | `seasonal_med` | `timesnet` | `saits` | `gpvae` | `linear` |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | **MCAR 8%** (`A1`) | **1.000** | 1.003 | 1.017 | 1.003 | 1.004 | 1.005 | 1.004 | 1.007 | 1.002 |
@@ -215,10 +224,20 @@ Every scaled metric uses the per-channel seasonal naive scale $s_c = \frac{1}{|\
 
 **What Can Be Inferred:**
 - **Where missingness sits matters 50× more than how much is missing.** At 16% interior missingness (`A2`, `B1–B3`, `B6–B7`), top imputers incur `<1.2%` `sWQL` penalty—and even at **48% MCAR**, `TS-ICL v2` degrades by only `1.5%`. Conversely, moving that same 16% budget into a **48h gap at the forecast boundary (`B4`)** triggers catastrophic degradation for every imputer (`1.14×` to `2.00×`), because forecasting anchors heavily on the final observed state.
+
+![Forecast Horizon Decay](../figures/fig08_horizon_decay.png)
+*Figure 4: Forecast degradation decays steadily from short (0–24h) to medium (24–96h) and long (96–192h) horizons across all methods.*
+
+![Peak-MNAR Signed Bias](../figures/fig10_peak_mnar_bias.png)
+*Figure 5: Stage-1 masked-peak signed bias (Panel A) and downstream top-decile target bias (Panel B) under `B7` Peak-MNAR.*
+
 - **Horizon concentration confirms boundary dominance:** Degradation is steepest in the short horizon (`0–24h`) and decays steadily across `24–96h` and `96–192h` (`Linear`: `1.189× → 1.084× → 1.060×`; `TS-ICL v2`: `1.060× → 1.015× → 1.009×`).
 - **Peak-MNAR (`B7`) exposes systematic peak underestimation:** Stage-1 scaled signed bias on masked top-20% peaks is `-1.20` for `Linear`, `-1.18` for `TimesNet`, `-1.11` for `GP-VAE`, and `-0.90` for `TSPulse`, whereas **`TabPFN-3.5` (`-0.24`)** and **`TS-ICL v2` (`-0.28`)** cut peak bias by **4–5×**.
 
 ### 5.3 Tier-2 Natural Missingness Validation (`sWQL` Ratio vs. `Linear`, `Chronos-2 uni 2048`)
+
+![Tier-1 and Tier-2 Dataset Heatmap](../figures/fig04_dataset_heatmap.png)
+*Figure 6: Per-dataset `sWQL` ratios across all 6 Tier-1 datasets (Panel A, vs. clean) and all 4 Tier-2 natural-missingness datasets (Panel B, vs. Linear).*
 
 | Tier-2 Dataset | Eval NaN | `tsicl_v2` | `tabpfn_ts` | `native_nan` | `tspulse` | `seasonal_med` | `saits` | `timesnet` | `gpvae` |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -230,6 +249,18 @@ Every scaled metric uses the per-channel seasonal naive scale $s_c = \frac{1}{|\
 **What Can Be Inferred:** Under genuine low-to-moderate natural missingness (`beijing_aq`, `bdg2_dirty`), most methods cluster within `±1%` of `Linear`, with `Native NaN` winning `beijing_aq` (`0.989×`). Critically, on **`noaa_buoys` (true storm-driven MNAR blackouts)**, univariate TSFMs (`TSPulse` `1.060×`, `TS-ICL v2` `1.035×`) actually **perform worse than `Linear` and `Native NaN` (`1.000×`)**, revealing a real-world failure mode where long non-periodic storm gaps cause univariate reconstruction models to hallucinate off-regime trajectories.
 
 ### 5.4 Forecaster Sensitivity (`RQ4a`), Cross-Channel Rescue (`RQ4b`) & Multiple Imputation (`RQ5b`)
+
+![Forecaster Sensitivity Heatmap](../figures/fig12_forecaster_sensitivity.png)
+*Figure 7: Forecaster × Imputer sensitivity matrix across `Chronos-2` (`512`, `2048`, `group`), `TimesFM 2.5`, `PatchTST`, and `iTransformer` (RQ4a).*
+
+![Partial-Channel Rescue vs Spillover](../figures/fig13_partial_channel_rescue.png)
+*Figure 8: Partial-channel (`B6`) dumbbell comparison of `Chronos-2` univariate vs. multivariate group mode on degraded and intact channel halves (RQ4b).*
+
+![Stage-1 to Stage-2 Coupling](../figures/fig06_stage1_stage2_coupling.png)
+*Figure 9: Stage-1 `Imp-sMAE` vs. Stage-2 `sWQL` ratio across all 5 hourly Tier-1 datasets (Spearman ρ = 0.87–0.95, RQ5a).*
+
+![Calibration vs Sharpness and RQ5b Multiple Imputation](../figures/fig05_calibration_and_rq5b.png)
+*Figure 10: Calibration–sharpness quadrant exposing deterministic interval narrowing (Panel A) and `K=10` exact-CDF multiple-imputation coverage recovery (Panel B, RQ5b).*
 
 - **Forecaster Sensitivity (`RQ4a`):** Across all 15 hourly Tier-1 scenarios, `Chronos-2 (ctx=512)` and `Chronos-2 (ctx=2048)` exhibit virtually identical relative imputation sensitivity (`tsicl_v2`: `1.016×` vs. `1.016×`; `tabpfn_ts`: `1.024×` vs. `1.024×`), proving that `Chronos-2`'s advantage over `PatchTST`/`iTransformer` is not a context-length artifact. However, longer 2,048 context specifically improves `Native NaN` (`1.040×` vs. `1.049×`). `TimesFM (2048)` tracks `Chronos-2` closely (`tsicl_v2` `1.012×`, `tabpfn_ts` `1.018×`, `linear` `1.084×`). `PatchTST` (`1.004–1.055×`) and `iTransformer` (`1.000–1.024×`) show lower *relative* ratios around higher clean-baseline `sWQL`. *(Note: `AutoETS` suffered 240/65,250 numerical overflows on clean/spiky series—excluded from finite aggregates—making its imputed/clean ratios unreliable for cross-family comparison.)*
 - **Cross-Channel Rescue (`RQ4b`, `B6` Partial-Channel):** On degraded channels, `Chronos-2 (group)` slightly rescues weaker imputers (`mice_ridge` `0.944` vs. `0.962`; `timesnet` `0.947` vs. `0.954`), while slightly degrading intact peer channels (`0.805` vs. `0.794`—a ~1.3% cross-channel spillover penalty). For top imputers (`tabpfn_ts` `0.892`, `native_nan` `0.895`), univariate `Chronos-2` matches or beats group mode.
@@ -246,6 +277,9 @@ Every scaled metric uses the per-channel seasonal naive scale $s_c = \frac{1}{|\
 ---
 
 ## 6. Direct, Honest Answers to All Research Questions
+
+![Practitioner Decision Map](../figures/fig17_decision_regime_map.png)
+*Figure 11: Practitioner decision map (RQ5c) showing the winning method and relative `sWQL` gain over `Chronos-2 Native NaN` across all 15 controlled and real-world regimes.*
 
 - **RQ1 (Dose–Response & Mechanisms — Exploratory):** *Missingness location dwarfs missingness rate.* Under random or interior block missingness (even up to 48% MCAR), strong imputers hold `Chronos-2` within `1–2.3%` of clean accuracy. When missingness hits the final 48h before the forecast origin (`B4`), error jumps `14%–100%`, and damage concentrates in the first 24h of the forecast horizon.
 - **RQ2 (Do We Need an Imputer for Chronos-2? — Confirmatory):** **Mostly no—with two clear exceptions.** On the primary hourly endpoint, `TS-ICL v2` beats `Native NaN` by a real but very small `-0.84%` (`1.024×` vs. `1.032×`; window-level Holm $p = 6.4 \times 10^{-9}$, but only borderline at the $N=5$ dataset level, $p = 0.054$), while `Native NaN` beats **7 of 9** imputers, wins `B4` boundary outages outright (`1.136×`), wins Tier-2 `beijing_aq`, and avoids deterministic interval shrinkage. Explicit imputation is clearly justified only when (a) using a forecaster without native NaN masking, (b) working on tightly correlated multivariate networks like `PeMS-BAY` (`TabPFN-3.5` `1.033×` vs. `Native NaN` `1.087×`), or (c) facing heavy 32–48% interior missingness.
@@ -301,6 +335,15 @@ No single scalar captures operational efficiency across statistical, supervised 
 
 *\*`SeasonalNaive` runs on clean contexts only (60 contexts vs. 940 × 10 passes for active forecasters). †Custom Triton/SDPA kernels unsupported by PyTorch `FlopCounterMode`.*
 
+![Imputation Latency-Accuracy Pareto Frontier](../figures/fig07_latency_pareto.png)
+*Figure 12: Imputation latency–accuracy Pareto frontier (log-scale `ms/context`, bubble area proportional to Peak GPU VRAM).*
+
+![Training vs Inference Time Amortization](../figures/fig15_train_vs_inf_time.png)
+*Figure 13: Full-benchmark offline training time vs. online inference time across all 9 imputers and 7 forecasters.*
+
+![Forecaster FLOPs vs Latency](../figures/fig16_forecaster_flops_speed.png)
+*Figure 14: Neural forecaster compute complexity (`GFLOPs/context`) vs. inference latency (`ms/context`, bubble area ∝ Peak VRAM).*
+
 ### 7.3 Efficiency Takeaways
 
 - **Imputation Pareto Frontier:** Three methods define the non-dominated efficiency–accuracy frontier:
@@ -309,3 +352,12 @@ No single scalar captures operational efficiency across statistical, supervised 
   3. **Maximum accuracy:** `TS-ICL v2` (`558 ms/ctx`, `5.66 GB VRAM`, `1.024×` sWQL) achieves #1 hourly accuracy while running **14.3× faster** than `TabPFN-3.5` (`7,991 ms/ctx`). `TabPFN-3.5`'s higher per-channel latency pays off specifically on tightly coupled multivariate sensor networks (`PeMS-BAY`, `1.033×`).
 - **Forecasting Efficiency:** Batched GPU `Chronos-2 (2048)` (`46 ms/ctx`, `621 MB VRAM`) is **6.3× faster** and uses **4× less VRAM** and **4× fewer FLOPs** than `TimesFM (2048)` (`288 ms/ctx`, `4,085 GFLOPs`, `2.49 GB VRAM`), and is **73× faster** than multi-core CPU `AutoETS` (`3,354 ms/ctx`).
 - **Training vs. Inference Amortization:** Supervised DL imputers (`SAITS`, `TimesNet`, `GP-VAE`) have ultra-low inference latency (`7.9–17.4 ms/ctx`), but **95%+ of their benchmark runtime went to training** (`284–799 s`)—and their accuracy still trailed zero-shot `TSPulse` (`28 ms/ctx`, `0 s` training).
+
+---
+
+## Appendix: Complete Figure Index
+
+All 17 publication-ready figures (high-DPI PNG + vector SVG) are stored in [`figures/`](../figures/README.md), including three additional diagnostic plots:
+- **Per-window tail-risk distribution (400 hourly evaluations):** [`figures/fig09_window_tail_risk.png`](../figures/fig09_window_tail_risk.png)
+- **Stage-1 multi-lens error profile (global, RMSE, boundary, peak):** [`figures/fig11_stage1_failure_profile.png`](../figures/fig11_stage1_failure_profile.png)
+- **3-seed supervised DL stability check (`eia930` & `pems_bay`):** [`figures/fig14_seed_stability.png`](../figures/fig14_seed_stability.png)
