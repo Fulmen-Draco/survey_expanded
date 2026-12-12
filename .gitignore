@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.venv/
+data/raw/
+data/processed/
+outputs/imputed/
+*.tgz
+.DS_Store
