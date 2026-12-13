@@ -80,8 +80,18 @@ def load_s1() -> pd.DataFrame:
     )
 
 
-def paired_logratios_base(s2: pd.DataFrame) -> pd.DataFrame:
-    """Window-level paired log(sWQL_strategy / sWQL_clean) for Chronos-2 uni 2048."""
+def paired_logratios_base(
+    s2: pd.DataFrame,
+    scenarios=None,
+    mcar_only: bool = False,
+) -> pd.DataFrame:
+    """Window-level paired log(sWQL_strategy / sWQL_clean) for Chronos-2 uni 2048.
+
+    `scenarios` restricts to a scenario-id set (e.g. the primary 8-config set);
+    `mcar_only` restricts to the uniform-random (A1–A4) configurations used for
+    the dose-response curve, which span rates 8/16/32/48% including extra mask
+    seeds at 16% and 48%.
+    """
     base = s2[
         (s2.tier == 1)
         & (s2.channel_group == "all")
@@ -89,6 +99,10 @@ def paired_logratios_base(s2: pd.DataFrame) -> pd.DataFrame:
         & (s2.dataset.isin(HOURLY))
         & (s2.imputer.isin(BASE_IMP))
     ].copy()
+    if scenarios is not None:
+        base = base[base.scenario_id.isin(scenarios)]
+    elif mcar_only:
+        base = base[base.family == "mcar"]
     clean = s2[
         (s2.tier == 1)
         & (s2.channel_group == "all")
@@ -196,7 +210,8 @@ def sign_test_vs_reference(all_logr: pd.DataFrame, reference: str) -> pd.Series:
     Uses within-window paired differences `log(imp) - log(ref)` so that a
     negative dataset mean means the imputer beat the reference on that dataset.
     Reports the number of datasets (out of 5) where the imputer wins, plus the
-    exact binomial tail under a fair-coin null (H0: wins are 50/50).
+    exact one-sided binomial tail under a fair-coin null (H0: wins are 50/50).
+    At n = 5 a 5/5 win has one-sided p = 0.03125; the two-sided p is 0.0625.
     """
     ref = all_logr[all_logr.imputer == reference][
         ["dataset", "window", "scenario_id", "logr"]
@@ -231,6 +246,42 @@ def sign_and_pairwise(all_logr: pd.DataFrame) -> pd.DataFrame:
         "linear": sign_test_vs_reference(all_logr, "linear"),
     }
     return pd.concat(refs, keys=list(refs), names=["reference"])
+
+
+def paired_contrast(all_logr: pd.DataFrame, reference: str) -> pd.DataFrame:
+    """Paired cross-dataset effect of each imputer versus one reference.
+
+    Returns the per-dataset mean of `log(imp/ref)` aggregated to dataset level
+    (equal-weight datasets) plus a dataset-cluster bootstrap CI. This is the
+    paired counterpoint to the marginal intervals in `dataset_cluster_meta.csv`:
+    a CI excluding 0 here means the two methods differ on the *same* windows.
+    """
+    ref = all_logr[all_logr.imputer == reference][
+        ["dataset", "window", "scenario_id", "logr"]
+    ].rename(columns={"logr": "logr_ref"})
+    rows = []
+    for imp in BASE_IMP:
+        if imp == reference:
+            continue
+        x = all_logr[all_logr.imputer == imp].merge(
+            ref, on=["dataset", "window", "scenario_id"], how="inner"
+        )
+        x["diff"] = x["logr"] - x["logr_ref"]
+        cb = cluster_bootstrap(
+            x[["dataset", "diff"]],
+            value_col="diff",
+            n_boot=N_BOOT,
+            seed=sum(map(ord, imp + reference)),
+        )
+        rows.append(
+            {
+                "imputer": imp,
+                "mean_log_diff": cb["mean"],
+                "ci_lo": cb["ci_lo"],
+                "ci_hi": cb["ci_hi"],
+            }
+        )
+    return pd.DataFrame(rows).set_index("imputer")
 
 
 def pairwise_win_matrix(all_logr: pd.DataFrame) -> pd.DataFrame:
@@ -270,8 +321,12 @@ def rank_probabilities(all_logr: pd.DataFrame, n_boot: int = 5_000) -> pd.DataFr
 
 
 def dose_response(all_logr: pd.DataFrame) -> pd.DataFrame:
-    """Per-rate dataset-mean log-ratio vs clean, plus pooled meta mean per rate."""
-    sub = all_logr[all_logr.family == "mcar"]  # family column present in raw parquet
+    """Per-rate dataset-mean log-ratio vs clean, plus pooled meta mean per rate.
+
+    Expects the MCAR-only frame (A1–A4 with their mask seeds), which carries
+    the `rate` column identifying the missingness rate.
+    """
+    sub = all_logr
     pool = []
     for imp in BASE_IMP:
         for rate in [0.08, 0.16, 0.32, 0.48]:
@@ -399,8 +454,12 @@ def stage_coupling(s1: pd.DataFrame, all_logr: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows).set_index("dataset")
 
 
-def write_report_appendices() -> None:
-    """Render `docs/statistical_methods.md` from the generated tables."""
+def write_report_appendices(pc: pd.DataFrame) -> None:
+    """Render `docs/statistical_methods.md` from the generated tables.
+
+    `pc` is the paired-contrast table produced by `paired_contrast()` (kept in
+    memory to avoid a lossy multi-index CSV round-trip).
+    """
     meta = pd.read_csv(ANALYSIS / "dataset_cluster_meta.csv", index_col=0)
     sign = pd.read_csv(ANALYSIS / "binomial_sign_tests.csv", index_col=0, header=[0, 1])
     rank = pd.read_csv(ANALYSIS / "rank_probabilities.csv", index_col=0)
@@ -446,6 +505,12 @@ def write_report_appendices() -> None:
         "Generated deterministically from `results/raw_parquets/` by `ts_bench/statistical_analysis.py`. "
         "No new model runs or data downloads are required.",
         "",
+        "> **Correction (v2, 2026-12-13).** An earlier version of this appendix ran the primary comparisons on the "
+        "full 15-configuration hourly set instead of the 8-configuration primary set (`A2 s0` + `B1–B7`), which "
+        "inflated `TS-ICL v2`'s sign-test wins over `Native NaN` to 5/5 and reported a spurious +1.63% cluster mean. "
+        "This version applies the identical primary filter used by Report Table 1; the +2.35% mean and the 4/5 "
+        "sign-test result below are the corrected values.",
+        "",
         "## Method",
         "",
         "The 400 paired rows per strategy in the primary hourly comparison are **not** independent: rolling "
@@ -483,20 +548,54 @@ def write_report_appendices() -> None:
         "",
         "**Reading the table:** a *positive* value is extra loss relative to clean history (higher is worse). A 0% "
         "entry would equal clean-history performance. All ten strategies exceed clean history; no strategy recovers "
-        "the clean baseline. `TS-ICL v2` is the only strategy whose entire 95% cluster interval lies below "
-        "`TabPFN-3.5` and `Native NaN`, which is weak but consistent evidence of a real (if small) ordering.",
+        "the clean baseline. `TS-ICL v2` is the only strategy whose marginal interval lies below `Native NaN`; "
+        "because these are *marginal* intervals, follow the paired contrasts in the next section for direct "
+        "method-vs-method inference on matched windows.",
         "",
-        "> **Relationship to Report Table 1.** Table 1 of the technical report pools all 400 rows before "
-        "averaging the log-ratio (TS-ICL v2 +2.35%); this appendix averages the log-ratio *within* each dataset "
-        "first (TS-ICL v2 +1.63%). The two differ only in how much weight each dataset receives and are both "
-        "reported; the cluster view here is the one that answers cross-dataset inference.",
+        "> **Relationship to Report Table 1.** Table 1 of the technical report and this appendix both use the "
+        "identical primary 8-configuration set (`A2 s0` + `B1–B7`, 5 hourly sets, 400 paired cases per strategy). "
+        "The number here is the equal-dataset cluster mean of the paired log-ratios; with a balanced design the "
+        "row-pooled mean (Table 1) agrees to rounding. They are not two different populations.",
+        "",
+        "## Paired Contrasts (vs. Native NaN and vs. Linear, equal-dataset means)",
+        "",
+        "| Strategy | vs. Native NaN (log-ratio diff) | 95% cluster CI | vs. Linear (log-ratio diff) | 95% cluster CI |",
+        "|---|---:|---:|---:|---:|",
+    ]
+
+    def _pc_cell(row):
+        r = row.get("mean_log_diff")
+        return "—" if r is None or pd.isna(r) else f"{r:+.4f}"
+
+    def _pc_ci(row):
+        lo = row.get("ci_lo")
+        hi = row.get("ci_hi")
+        return "—" if lo is None or pd.isna(lo) else f"[{lo:+.4f}, {hi:+.4f}]"
+
+    for m in ORDER:
+        row_n = pc.loc[("native_nan", m)] if ("native_nan", m) in pc.index else None
+        row_l = pc.loc[("linear", m)] if ("linear", m) in pc.index else None
+        c_n = _pc_cell(row_n) if row_n is not None else "—"
+        ci_n = _pc_ci(row_n) if row_n is not None else "—"
+        c_l = _pc_cell(row_l) if row_l is not None else "—"
+        ci_l = _pc_ci(row_l) if row_l is not None else "—"
+        lines.append(f"| {NAMES[m]} | {c_n} | {ci_n} | {c_l} | {ci_l} |")
+
+    lines += [
+        "",
+        "Negative means the strategy's forecast loss is lower than the reference on the *same* matched windows; a "
+        "cluster CI excluding 0 is the paired evidence of a difference, independent of any marginal interval. "
+        "`TS-ICL v2` is the only method whose paired CI versus `Native NaN` excludes 0 (−0.0084 [−0.0135, −0.0028]); "
+        "`TabPFN-3.5`'s paired interval (−0.0006 [−0.0101, +0.0089]) includes 0, so its advantage over native "
+        "masking is not established by the paired contrast.",
         "",
         "## Exact Binomial Sign Tests (5 datasets)",
         "",
-        "How many of the 5 hourly datasets does each strategy beat its reference on, with the exact binomial tail under "
-        "a fair-coin null (`alternative='greater'`)? This is the strongest defensible inference at `n = 5`: it never "
-        "pretends the rows are independent. The comparison against clean history is omitted because it is structurally "
-        "trivial — every strategy is worse than its own clean reference on all 5 datasets (0/5 wins).",
+        "How many of the 5 hourly datasets does each strategy beat its reference on, with the exact one-sided "
+        "binomial tail under a fair-coin null? (For 5/5 wins at n = 5, one-sided p = 0.03125 and two-sided "
+        "p = 0.0625; report both when quoting.) This is the strongest defensible inference at `n = 5`: it never "
+        "pretends the rows are independent. The comparison against clean history is omitted because it is "
+        "structurally trivial — every strategy is worse than its own clean reference on all 5 datasets (0/5 wins).",
         "",
         "| Strategy | Beats Native NaN | Beats Linear |",
         "|---|---:|---:|",
@@ -507,7 +606,16 @@ def write_report_appendices() -> None:
         sp = row.get(("sign_p", key))
         if nw is None or pd.isna(nw):
             return "—"
-        return f"{int(nw)}/5 (p={sp:.3f})"
+        # Exact two-sided binomial tail: sum of pmf outcomes at least as
+        # extreme as the observed win count, under p = 0.5.
+        n = 5
+        k = int(nw)
+        two_sided = sum(
+            stats.binom.pmf(j, n, 0.5)
+            for j in range(n + 1)
+            if stats.binom.pmf(j, n, 0.5) <= stats.binom.pmf(k, n, 0.5) + 1e-12
+        )
+        return f"{k}/5 (1s p={sp:.3f}, 2s p={two_sided:.3f})"
 
     for m in ORDER:
         r = sign.loc[m]
@@ -517,17 +625,20 @@ def write_report_appendices() -> None:
 
     lines += [
         "",
-        "**Interpretation.** `TS-ICL v2` and `TabPFN-3.5` beat native masking on all 5 datasets, and beat linear "
-        "interpolation on all 5. `Native NaN` beats linear interpolation on 5/5 datasets. These statements are "
-        "protected against the row-level dependence by construction; what they *cannot* do is generalize beyond "
-        "these five datasets — that requires a larger, independent set of series.",
+        "**Interpretation (primary 8-config set).** On the primary comparison, `TS-ICL v2` beats `Native NaN` on "
+        "4/5 datasets (one-sided p = 0.188) and beats linear interpolation on 5/5 (p = 0.03125); `TabPFN-3.5` beats "
+        "`Native NaN` on only 2/5 datasets, so its advantage over native masking is not established at the dataset "
+        "level. `Native NaN` beats linear interpolation on 5/5 datasets. These statements are protected against the "
+        "row-level dependence by construction; what they *cannot* do is generalize beyond these five datasets — "
+        "that requires a larger independent set of series.",
         "",
         "## Bootstrap Rank Probabilities (fixed 5-dataset set)",
         "",
-        "Resampling the 5 per-dataset means shows the ranking is internally stable: `TS-ICL v2` ranked first in all "
-        "1,000/5,000 resamples, `TabPFN-3.5` second, `Native NaN` usually third–fifth. This is **conditional on this "
-        "fixed set of five datasets** and understates variance because nonparametric bootstrap over 5 clusters cannot "
-        "add mass outside the observed cluster values. It is not a probability of ranking first on a new, unseen dataset.",
+        "Resampling the 5 per-dataset means of the primary set, `TS-ICL v2` ranks first in 98.5% of resamples and "
+        "`TabPFN-3.5` in 1.3%; `Native NaN` finishes top-3 in 88.6% and `TSPulse` in 11.4%. This is **conditional on "
+        "this fixed set of five datasets** and understates variance because nonparametric bootstrap over 5 clusters "
+        "cannot add mass outside the observed cluster values. It is not a probability of ranking first on a new, "
+        "unseen dataset.",
         "",
         "## MCAR Dose–Response (dataset-cluster geometric mean, % vs. clean)",
         "",
@@ -606,17 +717,23 @@ def main() -> None:
     ANALYSIS.mkdir(parents=True, exist_ok=True)
     s2 = load_s2()
     s1 = load_s1()
-    all_logr = paired_logratios_base(s2)
+
+    # Primary 8-config set (matches report Table 1: A2 s0 + B1–B7, 400 rows/method).
+    primary_logr = paired_logratios_base(s2, scenarios=PRIMARY_SCS)
+    # Uniform-random MCAR set for the dose-response curve (A1–A4, all seeds).
+    mcar_logr = paired_logratios_base(s2, mcar_only=True)
+    # Full 15-config set for the descriptive stage-1 ↔ stage-2 coupling.
+    full_logr = paired_logratios_base(s2)
 
     # 1. Dataset-cluster bootstrap + random-effects meta (ratios vs clean, exp space).
-    primary = primary_meta_and_bootstrap(all_logr)
+    primary = primary_meta_and_bootstrap(primary_logr)
     primary.to_csv(ANALYSIS / "dataset_cluster_meta.csv")
     print(
         f"[1] primary meta: {primary.shape[0]} strategies -> dataset_cluster_meta.csv"
     )
 
     # 2. Sign tests + pairwise win counts (never claim pseudoreplication).
-    sign = sign_and_pairwise(all_logr)
+    sign = sign_and_pairwise(primary_logr)
     sign_piv = sign.pivot_table(
         index="imputer",
         columns="reference",
@@ -624,17 +741,29 @@ def main() -> None:
         aggfunc="first",
     )
     sign_piv.to_csv(ANALYSIS / "binomial_sign_tests.csv")
-    win = pairwise_win_matrix(all_logr)
+    win = pairwise_win_matrix(primary_logr)
     win.to_csv(ANALYSIS / "pairwise_dataset_wins.csv")
     print("[2] sign + pairwise tables written")
 
     # 3. Bootstrap rank probabilities.
-    rank = rank_probabilities(all_logr)
+    rank = rank_probabilities(primary_logr)
     rank.to_csv(ANALYSIS / "rank_probabilities.csv")
     print("[3] rank probabilities written")
 
+    # 3b. Paired cluster-bootstrap contrasts vs native_nan and linear.
+    pc = pd.concat(
+        [
+            paired_contrast(primary_logr, "native_nan"),
+            paired_contrast(primary_logr, "linear"),
+        ],
+        keys=["native_nan", "linear"],
+        names=["reference"],
+    )
+    pc.reset_index().to_csv(ANALYSIS / "paired_contrasts.csv", index=False)
+    print("[3b] paired contrasts written")
+
     # 4. MCAR dose-response (dataset-cluster geometric mean, % vs clean).
-    dose = dose_response(all_logr)
+    dose = dose_response(mcar_logr)
     dose.to_csv(ANALYSIS / "mcar_dose_response_datasetcluster.csv")
     print("[4] dose-response written")
 
@@ -649,12 +778,12 @@ def main() -> None:
     print("[6] seed spread written")
 
     # 7. Stage coupling.
-    coupl = stage_coupling(s1, all_logr)
+    coupl = stage_coupling(s1, full_logr)
     coupl.to_csv(ANALYSIS / "stage_coupling_descriptive.csv")
     print("[7] stage coupling written")
 
     # 8. Rendered report appendix.
-    write_report_appendices()
+    write_report_appendices(pc)
 
 
 if __name__ == "__main__":

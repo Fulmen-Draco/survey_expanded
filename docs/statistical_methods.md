@@ -2,6 +2,8 @@
 
 > Companion to [Section 6.3 of the Technical Report](technical_report.md#63-statistical-status-of-primary-rankings). Generated deterministically from `results/raw_parquets/` by `ts_bench/statistical_analysis.py`. No new model runs or data downloads are required.
 
+> **Correction (v2, 2026-12-13).** An earlier version of this appendix ran the primary comparisons on the full 15-configuration hourly set instead of the 8-configuration primary set (`A2 s0` + `B1–B7`), which inflated `TS-ICL v2`'s sign-test wins over `Native NaN` to 5/5 and reported a spurious +1.63% cluster mean. This version applies the identical primary filter used by Report Table 1; the +2.35% mean and the 4/5 sign-test result below are the corrected values.
+
 ## Method
 
 The 400 paired rows per strategy in the primary hourly comparison are **not** independent: rolling 2,048-step contexts overlap within each dataset, and every mask at a given origin shares identical future targets. We therefore treat **each dataset as the primary sampling unit** (cluster) and estimate effects and uncertainty at that level. The five hourly datasets are the unit of analysis; within-dataset dependence is accounted for by collapsing to per-dataset means before resampling.
@@ -17,43 +19,60 @@ Because there are only **5 clusters**, intervals are wide and near-zero p-values
 
 | Strategy | Dataset-mean ratio (bootstrap) | 95% cluster CI | Random-effects ratio | 95% meta CI |
 |---|---:|---:|---:|---:|
-| TS-ICL v2 | +1.63% | +1.05%–+2.16% | +1.57% | +0.95%–+2.18% |
-| TabPFN-3.5 | +2.37% | +1.25%–+3.88% | +2.10% | +1.04%–+3.17% |
-| Native NaN | +4.01% | +2.82%–+5.27% | +3.97% | +2.67%–+5.29% |
-| TSPulse | +3.61% | +2.10%–+5.50% | +3.41% | +1.95%–+4.89% |
-| Seasonal median | +4.29% | +2.91%–+6.72% | +4.02% | +2.50%–+5.56% |
-| TimesNet | +6.45% | +4.29%–+10.01% | +6.10% | +3.69%–+8.57% |
-| SAITS | +6.78% | +3.09%–+11.69% | +6.23% | +3.08%–+9.47% |
-| MICE | +8.07% | +4.87%–+12.27% | +7.37% | +4.66%–+10.14% |
-| GP-VAE | +10.78% | +7.07%–+15.45% | +10.51% | +6.40%–+14.78% |
-| Linear | +8.05% | +4.76%–+12.05% | +7.33% | +4.42%–+10.31% |
+| TS-ICL v2 | +2.35% | +1.67%–+3.03% | +2.16% | +1.42%–+2.92% |
+| TabPFN-3.5 | +3.16% | +1.88%–+4.54% | +2.80% | +1.43%–+4.20% |
+| Native NaN | +3.22% | +2.78%–+3.69% | +3.13% | +2.58%–+3.68% |
+| TSPulse | +4.38% | +2.53%–+6.94% | +3.79% | +2.20%–+5.41% |
+| Seasonal median | +5.36% | +3.48%–+8.41% | +4.75% | +2.84%–+6.69% |
+| TimesNet | +8.52% | +4.88%–+13.61% | +7.76% | +4.18%–+11.46% |
+| SAITS | +10.06% | +4.48%–+16.38% | +8.69% | +4.26%–+13.31% |
+| MICE | +11.06% | +6.11%–+16.80% | +9.33% | +5.46%–+13.35% |
+| GP-VAE | +12.14% | +7.65%–+17.41% | +11.43% | +6.69%–+16.39% |
+| Linear | +12.47% | +7.83%–+18.38% | +10.90% | +6.73%–+15.24% |
 
-**Reading the table:** a *positive* value is extra loss relative to clean history (higher is worse). A 0% entry would equal clean-history performance. All ten strategies exceed clean history; no strategy recovers the clean baseline. `TS-ICL v2` is the only strategy whose entire 95% cluster interval lies below `TabPFN-3.5` and `Native NaN`, which is weak but consistent evidence of a real (if small) ordering.
+**Reading the table:** a *positive* value is extra loss relative to clean history (higher is worse). A 0% entry would equal clean-history performance. All ten strategies exceed clean history; no strategy recovers the clean baseline. `TS-ICL v2` is the only strategy whose marginal interval lies below `Native NaN`; because these are *marginal* intervals, follow the paired contrasts in the next section for direct method-vs-method inference on matched windows.
 
-> **Relationship to Report Table 1.** Table 1 of the technical report pools all 400 rows before averaging the log-ratio (TS-ICL v2 +2.35%); this appendix averages the log-ratio *within* each dataset first (TS-ICL v2 +1.63%). The two differ only in how much weight each dataset receives and are both reported; the cluster view here is the one that answers cross-dataset inference.
+> **Relationship to Report Table 1.** Table 1 of the technical report and this appendix both use the identical primary 8-configuration set (`A2 s0` + `B1–B7`, 5 hourly sets, 400 paired cases per strategy). The number here is the equal-dataset cluster mean of the paired log-ratios; with a balanced design the row-pooled mean (Table 1) agrees to rounding. They are not two different populations.
+
+## Paired Contrasts (vs. Native NaN and vs. Linear, equal-dataset means)
+
+| Strategy | vs. Native NaN (log-ratio diff) | 95% cluster CI | vs. Linear (log-ratio diff) | 95% cluster CI |
+|---|---:|---:|---:|---:|
+| TS-ICL v2 | -0.0084 | [-0.0135, -0.0028] | -0.0942 | [-0.1470, -0.0511] |
+| TabPFN-3.5 | -0.0006 | [-0.0101, +0.0089] | -0.0864 | [-0.1377, -0.0474] |
+| Native NaN | — | — | -0.0858 | [-0.1362, -0.0470] |
+| TSPulse | +0.0112 | [-0.0046, +0.0314] | -0.0746 | [-0.1291, -0.0335] |
+| Seasonal median | +0.0205 | [+0.0049, +0.0438] | -0.0653 | [-0.1185, -0.0279] |
+| TimesNet | +0.0501 | [+0.0199, +0.0921] | -0.0357 | [-0.0862, +0.0111] |
+| SAITS | +0.0642 | [+0.0155, +0.1162] | -0.0216 | [-0.0524, +0.0212] |
+| MICE | +0.0732 | [+0.0302, +0.1191] | -0.0126 | [-0.0448, +0.0229] |
+| GP-VAE | +0.0829 | [+0.0446, +0.1247] | -0.0029 | [-0.0486, +0.0393] |
+| Linear | +0.0858 | [+0.0470, +0.1362] | — | — |
+
+Negative means the strategy's forecast loss is lower than the reference on the *same* matched windows; a cluster CI excluding 0 is the paired evidence of a difference, independent of any marginal interval. `TS-ICL v2` is the only method whose paired CI versus `Native NaN` excludes 0 (−0.0084 [−0.0135, −0.0028]); `TabPFN-3.5`'s paired interval (−0.0006 [−0.0101, +0.0089]) includes 0, so its advantage over native masking is not established by the paired contrast.
 
 ## Exact Binomial Sign Tests (5 datasets)
 
-How many of the 5 hourly datasets does each strategy beat its reference on, with the exact binomial tail under a fair-coin null (`alternative='greater'`)? This is the strongest defensible inference at `n = 5`: it never pretends the rows are independent. The comparison against clean history is omitted because it is structurally trivial — every strategy is worse than its own clean reference on all 5 datasets (0/5 wins).
+How many of the 5 hourly datasets does each strategy beat its reference on, with the exact one-sided binomial tail under a fair-coin null? (For 5/5 wins at n = 5, one-sided p = 0.03125 and two-sided p = 0.0625; report both when quoting.) This is the strongest defensible inference at `n = 5`: it never pretends the rows are independent. The comparison against clean history is omitted because it is structurally trivial — every strategy is worse than its own clean reference on all 5 datasets (0/5 wins).
 
 | Strategy | Beats Native NaN | Beats Linear |
 |---|---:|---:|
-| TS-ICL v2 | 5/5 (p=0.031) | 5/5 (p=0.031) |
-| TabPFN-3.5 | 5/5 (p=0.031) | 5/5 (p=0.031) |
-| Native NaN | — | 5/5 (p=0.031) |
-| TSPulse | 3/5 (p=0.500) | 5/5 (p=0.031) |
-| Seasonal median | 3/5 (p=0.500) | 5/5 (p=0.031) |
-| TimesNet | 0/5 (p=1.000) | 3/5 (p=0.500) |
-| SAITS | 1/5 (p=0.969) | 4/5 (p=0.188) |
-| MICE | 0/5 (p=1.000) | 2/5 (p=0.812) |
-| GP-VAE | 0/5 (p=1.000) | 2/5 (p=0.812) |
-| Linear | 0/5 (p=1.000) | — |
+| TS-ICL v2 | 4/5 (1s p=0.188, 2s p=0.375) | 5/5 (1s p=0.031, 2s p=0.062) |
+| TabPFN-3.5 | 2/5 (1s p=0.812, 2s p=1.000) | 5/5 (1s p=0.031, 2s p=0.062) |
+| Native NaN | — | 5/5 (1s p=0.031, 2s p=0.062) |
+| TSPulse | 1/5 (1s p=0.969, 2s p=0.375) | 5/5 (1s p=0.031, 2s p=0.062) |
+| Seasonal median | 1/5 (1s p=0.969, 2s p=0.375) | 5/5 (1s p=0.031, 2s p=0.062) |
+| TimesNet | 0/5 (1s p=1.000, 2s p=0.062) | 4/5 (1s p=0.188, 2s p=0.375) |
+| SAITS | 0/5 (1s p=1.000, 2s p=0.062) | 4/5 (1s p=0.188, 2s p=0.375) |
+| MICE | 0/5 (1s p=1.000, 2s p=0.062) | 4/5 (1s p=0.188, 2s p=0.375) |
+| GP-VAE | 0/5 (1s p=1.000, 2s p=0.062) | 2/5 (1s p=0.812, 2s p=1.000) |
+| Linear | 0/5 (1s p=1.000, 2s p=0.062) | — |
 
-**Interpretation.** `TS-ICL v2` and `TabPFN-3.5` beat native masking on all 5 datasets, and beat linear interpolation on all 5. `Native NaN` beats linear interpolation on 5/5 datasets. These statements are protected against the row-level dependence by construction; what they *cannot* do is generalize beyond these five datasets — that requires a larger, independent set of series.
+**Interpretation (primary 8-config set).** On the primary comparison, `TS-ICL v2` beats `Native NaN` on 4/5 datasets (one-sided p = 0.188) and beats linear interpolation on 5/5 (p = 0.03125); `TabPFN-3.5` beats `Native NaN` on only 2/5 datasets, so its advantage over native masking is not established at the dataset level. `Native NaN` beats linear interpolation on 5/5 datasets. These statements are protected against the row-level dependence by construction; what they *cannot* do is generalize beyond these five datasets — that requires a larger independent set of series.
 
 ## Bootstrap Rank Probabilities (fixed 5-dataset set)
 
-Resampling the 5 per-dataset means shows the ranking is internally stable: `TS-ICL v2` ranked first in all 1,000/5,000 resamples, `TabPFN-3.5` second, `Native NaN` usually third–fifth. This is **conditional on this fixed set of five datasets** and understates variance because nonparametric bootstrap over 5 clusters cannot add mass outside the observed cluster values. It is not a probability of ranking first on a new, unseen dataset.
+Resampling the 5 per-dataset means of the primary set, `TS-ICL v2` ranks first in 98.5% of resamples and `TabPFN-3.5` in 1.3%; `Native NaN` finishes top-3 in 88.6% and `TSPulse` in 11.4%. This is **conditional on this fixed set of five datasets** and understates variance because nonparametric bootstrap over 5 clusters cannot add mass outside the observed cluster values. It is not a probability of ranking first on a new, unseen dataset.
 
 ## MCAR Dose–Response (dataset-cluster geometric mean, % vs. clean)
 
