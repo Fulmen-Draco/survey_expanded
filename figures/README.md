@@ -1,6 +1,6 @@
 # Figure Gallery & Visual Supplement
 
-[Repository](../README.md) · [Technical Report](../docs/technical_report.md) · [Rebuild Figures](../README.md#1-rebuilding-all-17-figures-cpu-only-no-downloads) · [Analysis Tables](../results/analysis/)
+[Repository](../README.md) · [Technical Report](../docs/technical_report.md) · [Statistical Methods](../docs/statistical_methods.md) · [Rebuild Figures](../README.md#1-rebuilding-figures-and-statistics-cpu-only-no-downloads) · [Analysis Tables](../results/analysis/)
 
 Complete index of the **17 benchmark figures** accompanying the technical report (`v3.1`). Every chart is provided in both high-resolution **PNG (220 DPI)** and vector **SVG** formats alongside direct links to its underlying CSV or Parquet source files.
 

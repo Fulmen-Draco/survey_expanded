@@ -4,7 +4,7 @@ Official code, evaluation metrics, and figures for an empirical benchmark studyi
 
 > **Status:** This repository hosts the benchmark code, archived evaluation scores, and technical report accompanying a manuscript in preparation (not yet a published paper). All results and figures in this repository correspond to benchmark protocol **v3.1**.
 
-[Technical Report](docs/technical_report.md) · [Figure Gallery (17 Figures)](figures/README.md) · [Planned Protocol](docs/experiment_design.md) · [Summary Tables (CSV)](results/analysis/) · [Per-Window Scores (Parquet)](results/raw_parquets/)
+[Technical Report](docs/technical_report.md) · [Statistical Methods & Results](docs/statistical_methods.md) · [Figure Gallery (17 Figures)](figures/README.md) · [Planned Protocol](docs/experiment_design.md) · [Summary Tables (CSV)](results/analysis/) · [Per-Window Scores (Parquet)](results/raw_parquets/)
 
 ---
 
@@ -64,7 +64,7 @@ survey_expanded/
 │   └── fig01..fig17.{png,svg}    # Publication-ready figures (220 DPI PNG and vector SVG)
 ├── results/
 │   ├── data_audit.json           # Dataset preprocessing metadata
-│   ├── analysis/                 # 16 aggregated analysis tables (CSV)
+│   ├── analysis/                 # 16 aggregated analysis tables (CSV) + dataset-cluster statistics
 │   └── raw_parquets/             # Per-context Stage-1 (82 files) and Stage-2 (34 files) scores
 └── ts_bench/
     ├── config.py                 # Dataset registry, horizons, splits, and masking specs
@@ -75,6 +75,7 @@ survey_expanded/
     ├── forecasters/              # Statistical, NeuralForecast DL, and foundation forecasters
     ├── profile_efficiency.py     # Warm latency, peak PyTorch VRAM, and FLOP profiler
     ├── analyze_all.py            # Aggregation script for analysis CSV tables
+    ├── statistical_analysis.py   # Dataset-as-cluster inference (meta-analysis, bootstrap, sign tests)
     └── make_figures.py           # Rebuilds all 17 PNG/SVG figures from archived results
 ```
 
@@ -82,13 +83,14 @@ survey_expanded/
 
 ## Reproduction
 
-### 1. Rebuilding All 17 Figures (CPU-only, no downloads)
+### 1. Rebuilding Figures and Statistics (CPU-only, no downloads)
 
-Every figure in `figures/` can be regenerated directly from `results/analysis/` and `results/raw_parquets/` without a GPU, external data downloads, or model checkpoints:
+Every figure in `figures/` and the [dataset-cluster statistics](docs/statistical_methods.md) can be regenerated directly from `results/analysis/` and `results/raw_parquets/` without a GPU, external data downloads, or model checkpoints:
 
 ```bash
 python -m pip install -r requirements-figures.txt
-python ts_bench/make_figures.py
+python ts_bench/make_figures.py              # all 17 PNG/SVG figures
+python ts_bench/statistical_analysis.py      # dataset-cluster bootstrap, meta-analysis, sign tests
 ```
 
 ### 2. Running the Benchmark Pipeline
@@ -121,7 +123,7 @@ python -m ts_bench.profile_efficiency --target chronos2_uni_2048
 
 ## Scope & Known Limitations
 
-- **Descriptive inference:** Adjacent rolling contexts overlap and multiple masks share test horizons, so the 400 paired cases per strategy in the primary comparison are not independent trials. Rankings and dataset spreads should be interpreted descriptively rather than as confirmed population superiority.
+- **Descriptive inference with dataset-level rigor:** Adjacent rolling contexts overlap and multiple masks share test horizons, so the 400 paired cases per strategy are not independent trials. The [Statistical Methods & Results](docs/statistical_methods.md) appendix re-does inference treating each of the 5 hourly datasets as the sampling unit (cluster bootstrap, random-effects meta-analysis, and exact n = 5 binomial sign tests); rankings remain descriptive evidence on these five datasets rather than confirmed population superiority.
 - **Incomplete statistical forecasters:** The `AutoETS` runs experienced numerical overflows, inconsistent context lengths across datasets, and incomplete coverage; no 5-minute `MSTL` outputs were completed. Both are excluded from cross-forecaster rankings.
 - **Protocol deviations:** The originally planned USGS river-gauge set was replaced with Open-Meteo weather/soil variables (`era5_hydro`) due to API limits, and missing hourly bins in `nyc_tlc` were zero-filled. Full details are documented in the [Technical Report](docs/technical_report.md#8-reproducibility-and-limitations).
 - **Efficiency scope:** Efficiency numbers reflect single-context warm profiling on one hardware setup (NVIDIA L40S or 8-vCPU host) and exclude environmental or billing estimates.

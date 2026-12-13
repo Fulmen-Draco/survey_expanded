@@ -205,7 +205,15 @@ Downstream penalties are concentrated in the near-term forecast horizon and deca
 
 ### 6.3 Statistical Status of Primary Rankings
 
-Although the primary endpoint aggregates 400 paired rows per strategy (5 datasets × 10 forecast dates × 8 configurations), **these are not 400 independent observations**: rolling 2,048-step contexts overlap heavily across origins within each dataset, and all 8 masks at a given origin share the same future targets. Consequently, the archived Holm-adjusted Wilcoxon tests (which treat the 400 rows as independent and evaluate the post-hoc winning imputer against `Native NaN`), the archived row-level cluster bootstrap intervals, and the simplified mixed-effects model (which emitted a boundary warning) do **not** license claims of confirmed population superiority. We report exact per-dataset variation (Figures 1 and 4) and treat all rankings as descriptive evidence on these datasets.
+Although the primary endpoint aggregates 400 paired rows per strategy (5 datasets × 10 forecast dates × 8 configurations), **these are not 400 independent observations**: rolling 2,048-step contexts overlap heavily across origins within each dataset, and all 8 masks at a given origin share the same future targets. Consequently, the earlier row-level inference (Holm-adjusted Wilcoxon tests, a row-level cluster bootstrap, and a simplified mixed-effects model with a boundary warning) does **not** license claims of confirmed population superiority.
+
+This report therefore **re-does the inference at the correct level of analysis.** The accompanying [**Statistical Methods & Results**](statistical_methods.md) document treats each **dataset** as the primary sampling unit (n = 5 clusters) and reports three defensible quantities:
+
+1. **Dataset-cluster bootstrap** intervals and a **DerSimonian–Laird random-effects meta-analysis** of the primary sWQL ratio versus clean history — these show `TS-ICL v2` (+1.57% to +1.63% extra loss) is the only strategy whose whole 95% interval sits below both `TabPFN-3.5` and `Native NaN`, weak but consistent evidence of a small real ordering.
+2. **Exact binomial sign tests at n = 5** — `TS-ICL v2` and `TabPFN-3.5` beat `Native NaN` and linear interpolation on all 5 datasets; `Native NaN` beats linear on 5/5. These are protected against row-level dependence by construction and are the strongest defensible inference the design supports.
+3. **Bootstrap rank probabilities** (conditional on the fixed 5-dataset set) and supplementary analyses (MCAR dose-response, B6 grouped-vs-univariate contrasts, seed spread, stage-coupling).
+
+The numerical effect sizes and their cross-dataset spread — reported in Figures 1 and 4 and in the [statistical appendix](statistical_methods.md) — are the substantive result; the sign tests bound which orderings survive an n = 5 cluster view, and claims of generalization beyond these five datasets are explicitly not made.
 
 ---
 

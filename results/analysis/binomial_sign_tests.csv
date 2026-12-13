@@ -1,0 +1,13 @@
+,n_won,n_won,n_won,sign_p,sign_p
+reference,clean,linear,native_nan,linear,native_nan
+imputer,,,,,
+gpvae,0.0,2.0,0.0,0.8125,1.0
+linear,0.0,,0.0,,1.0
+mice_ridge,0.0,2.0,0.0,0.8125,1.0
+native_nan,0.0,5.0,,0.03125,
+saits,0.0,4.0,1.0,0.1875,0.96875
+seasonal_median,0.0,5.0,3.0,0.03125,0.5
+tabpfn_ts,0.0,5.0,5.0,0.03125,0.03125
+timesnet,0.0,3.0,0.0,0.5,1.0
+tsicl_v2,0.0,5.0,5.0,0.03125,0.03125
+tspulse,0.0,5.0,3.0,0.03125,0.5
